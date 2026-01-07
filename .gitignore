@@ -1,0 +1,12 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# Compiled files
+*.o
+*.elf
+*.bin
+
+# OS files
+.DS_Store
+Thumbs.db

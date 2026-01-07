@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Spy Cam</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0a0a;
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            overflow-x: hidden;
+        }
+        
+        .container {
+            max-width: 100%;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 15px;
+            align-items: start;
+        }
+        
+        .left-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        
+        h1 {
+            font-size: 1.5em;
+            font-weight: 700;
+            margin-bottom: 5px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(76, 175, 80, 0.1);
+            border: 1px solid rgba(76, 175, 80, 0.3);
+            border-radius: 20px;
+            font-size: 0.9em;
+            color: #4caf50;
+        }
+        
+        .fps-counter {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(102, 126, 234, 0.1);
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            border-radius: 20px;
+            font-size: 0.9em;
+            color: #667eea;
+            margin-left: 10px;
+        }
+        
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: #4caf50;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .video-container {
+            position: relative;
+            background: #1a1a1a;
+            border-radius: 16px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        
+        .stream-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8);
+            padding: 20px;
+            border-radius: 8px;
+            color: #fff;
+            text-align: center;
+            display: none;
+        }
+        
+        .stream-overlay.show {
+            display: block;
+        }
+        
+        #stream {
+            width: 100%;
+            display: block;
+        }
+        
+        .controls {
+            display: grid;
+            gap: 15px;
+        }
+        
+        .control-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        
+        .control-card {
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.3s;
+        }
+        
+        .control-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.2);
+        }
+        
+        .control-label {
+            font-size: 0.85em;
+            color: #888;
+            margin-bottom: 12px;
+            display: block;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        select {
+            width: 100%;
+            padding: 12px;
+            background: #0a0a0a;
+            border: 1px solid #2a2a2a;
+            border-radius: 8px;
+            color: #fff;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        select:hover {
+            border-color: #667eea;
+        }
+        
+        select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .slider-container {
+            margin-top: 8px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            background: #2a2a2a;
+            border-radius: 3px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+        }
+        
+        .value-display {
+            text-align: center;
+            font-size: 1.2em;
+            font-weight: 600;
+            margin-top: 10px;
+            color: #667eea;
+        }
+        
+        .flash-btn {
+            width: 100%;
+            padding: 16px;
+            font-size: 1.1em;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .flash-btn.off {
+            background: #1a1a1a;
+            color: #888;
+            border: 1px solid #2a2a2a;
+        }
+        
+        .flash-btn.off:hover {
+            background: #2a2a2a;
+            color: #fff;
+        }
+        
+        .flash-btn.on {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .flash-btn.on:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 30px rgba(102, 126, 234, 0.6);
+        }
+        
+        .ultra-perf-card {
+            grid-column: 1 / -1;
+            background: rgba(255, 100, 100, 0.05);
+            border: 2px solid rgba(255, 100, 100, 0.3);
+        }
+        
+        .ultra-perf-card #ultra-btn {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            font-weight: bold;
+        }
+        
+        .ultra-perf-card #ultra-btn.on {
+            background: linear-gradient(135deg, #ff6b6b 0%, #ff0000 100%);
+            animation: ultrapulse 1.5s infinite;
+        }
+        
+        @keyframes ultrapulse {
+            0%, 100% { box-shadow: 0 4px 20px rgba(255, 0, 0, 0.4); }
+            50% { box-shadow: 0 8px 40px rgba(255, 0, 0, 0.8); }
+        }
+        
+        .ultra-info {
+            text-align: center;
+            font-size: 0.85em;
+            color: rgba(255, 255, 255, 0.5);
+            margin-top: 8px;
+        }
+        
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.2em;
+            }
+            
+            .container {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+            
+            .video-container {
+                max-width: 100%;
+            }
+            
+            .controls {
+                width: 100%;
+                max-height: none;
+            }
+            
+            .control-row {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+        
+        @media (orientation: landscape) and (max-height: 600px) {
+            body {
+                padding: 5px;
+            }
+            
+            .container {
+                grid-template-columns: 1fr 250px;
+            }
+            
+            .header {
+                margin-bottom: 5px;
+            }
+            
+            h1 {
+                font-size: 1.2em;
+            }
+            
+            .status {
+                padding: 4px 12px;
+                font-size: 0.75em;
+            }
+            
+            .controls {
+                width: 250px;
+                padding: 8px;
+            }
+            
+            .control-card {
+                padding: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="left-panel">
+            <div class="header">
+                <h1>🎥 ESP32 Spy Cam</h1>
+                <div class="status">
+                    <div class="live-dot"></div>
+                    <span>LIVE</span>
+                </div>
+                <div class="fps-counter">
+                    <span>📊 <span id="fps">0</span> FPS</span>
+                </div>
+            </div>
+            
+            <div class="video-container">
+                <img id="stream" src="/stream" alt="Live Stream">
+                <div id="stream-overlay" class="stream-overlay">
+                    <div>⚠️ Connection Lost</div>
+                    <div style="margin-top: 10px; font-size: 0.9em;">Reconnecting...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="control-row">
+                <div class="control-card">
+                    <label class="control-label">Resolution</label>
+                    <select id="resolution" onchange="setResolution()">
+                        <option value="0">QQVGA (160x120)</option>
+                        <option value="3" selected>QVGA (320x240) - Best FPS</option>
+                        <option value="5">VGA (640x480)</option>
+                        <option value="7">XGA (1024x768)</option>
+                    </select>
+                </div>
+                
+                <div class="control-card">
+                    <label class="control-label">Flash</label>
+                    <button id="flash-btn" class="flash-btn off" onclick="toggleFlash()">
+                        💡 OFF
+                    </button>
+                </div>
+            </div>
+            
+            <div class="control-card ultra-perf-card">
+                <label class="control-label">⚡ Ultra-Performance Mode</label>
+                <button id="ultra-btn" class="flash-btn off" onclick="toggleUltraPerf()">
+                    🚀 ACTIVATE (35-45 FPS)
+                </button>
+                <div class="ultra-info">QQVGA 160x120 • Grayscale • Q25</div>
+            </div>
+            
+            <div class="control-card">
+                <label class="control-label">Quality</label>
+                <div class="slider-container">
+                    <input type="range" id="quality" min="0" max="63" value="12" oninput="updateQualityDisplay()" onchange="setQuality()">
+                    <div class="value-display" id="quality-value">12</div>
+                </div>
+            </div>
+            
+            <div class="control-card">
+                <label class="control-label">Brightness</label>
+                <div class="slider-container">
+                    <input type="range" id="brightness" min="-2" max="2" value="0" oninput="updateBrightnessDisplay()" onchange="setBrightness()">
+                    <div class="value-display" id="brightness-value">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let flashState = false;
+        let lastFrameTime = 0;
+        let frameCount = 0;
+        let fps = 0;
+        let streamConnected = true;
+        
+        // FPS Calculator
+        const streamImg = document.getElementById('stream');
+        const fpsDisplay = document.getElementById('fps');
+        const overlay = document.getElementById('stream-overlay');
+        
+        // Track when image loads (new frame received)
+        streamImg.addEventListener('load', function() {
+            const now = Date.now();
+            if (lastFrameTime > 0) {
+                const timeDiff = (now - lastFrameTime) / 1000;
+                frameCount++;
+                
+                // Update FPS every second
+                if (frameCount >= 10) {
+                    fps = Math.round(frameCount / timeDiff);
+                    fpsDisplay.textContent = fps;
+                    frameCount = 0;
+                    lastFrameTime = now;
+                }
+            } else {
+                lastFrameTime = now;
+            }
+            
+            // Connection is good
+            if (!streamConnected) {
+                streamConnected = true;
+                overlay.classList.remove('show');
+            }
+        });
+        
+        // Handle stream errors with auto-reconnect
+        streamImg.addEventListener('error', function() {
+            streamConnected = false;
+            overlay.classList.add('show');
+            fpsDisplay.textContent = '0';
+            
+            // Try to reconnect after 2 seconds
+            setTimeout(function() {
+                streamImg.src = '/stream?' + Date.now();
+            }, 2000);
+        });
+        
+        // Monitor connection health
+        setInterval(function() {
+            const now = Date.now();
+            if (lastFrameTime > 0 && (now - lastFrameTime) > 5000) {
+                // No frames for 5 seconds - connection lost
+                if (streamConnected) {
+                    streamConnected = false;
+                    overlay.classList.add('show');
+                    fpsDisplay.textContent = '0';
+                    // Attempt reconnect
+                    streamImg.src = '/stream?' + Date.now();
+                }
+            }
+        }, 3000);
+        
+        function setResolution() {
+            const resolution = document.getElementById('resolution').value;
+            fetch('/resolution?value=' + resolution)
+                .then(response => response.text())
+                .then(data => {
+                    // Reset FPS counter
+                    lastFrameTime = 0;
+                    frameCount = 0;
+                    // Reload stream with cache buster
+                    setTimeout(() => {
+                        streamImg.src = '/stream?' + Date.now();
+                    }, 500);
+                })
+                .catch(err => console.error('Resolution change failed:', err));
+        }
+        
+        function updateQualityDisplay() {
+            const quality = document.getElementById('quality').value;
+            document.getElementById('quality-value').textContent = quality;
+        }
+        
+        function setQuality() {
+            const quality = document.getElementById('quality').value;
+            fetch('/quality?value=' + quality)
+                .catch(err => console.error('Quality change failed:', err));
+        }
+        
+        function updateBrightnessDisplay() {
+            const brightness = document.getElementById('brightness').value;
+            document.getElementById('brightness-value').textContent = brightness;
+        }
+        
+        function setBrightness() {
+            const brightness = document.getElementById('brightness').value;
+            fetch('/brightness?value=' + brightness)
+                .catch(err => console.error('Brightness change failed:', err));
+        }
+        
+        function toggleFlash() {
+            flashState = !flashState;
+            fetch('/flash?state=' + (flashState ? '1' : '0'))
+                .then(response => response.text())
+                .then(data => {
+                    const btn = document.getElementById('flash-btn');
+                    if (flashState) {
+                        btn.className = 'flash-btn on';
+                        btn.innerHTML = '💡 ON';
+                    } else {
+                        btn.className = 'flash-btn off';
+                        btn.innerHTML = '💡 OFF';
+                    }
+                })
+                .catch(err => console.error('Flash toggle failed:', err));
+        }
+        
+        let ultraPerfActive = false;
+        function toggleUltraPerf() {
+            const btn = document.getElementById('ultra-btn');
+            
+            if (!ultraPerfActive) {
+                fetch('/ultraperf')
+                    .then(response => response.text())
+                    .then(data => {
+                        ultraPerfActive = true;
+                        btn.className = 'flash-btn on';
+                        btn.innerHTML = '⚡ ACTIVE';
+                        // Reset FPS counter and reload stream
+                        lastFrameTime = 0;
+                        frameCount = 0;
+                        setTimeout(() => {
+                            streamImg.src = '/stream?' + Date.now();
+                        }, 500);
+                    })
+                    .catch(err => console.error('Ultra perf failed:', err));
+            } else {
+                // Reload page to reset
+                location.reload();
+            }
+        }
+        
+        // Load current settings
+        fetch('/settings')
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('resolution').value = data.resolution;
+                document.getElementById('quality').value = data.quality;
+                updateQualityDisplay();
+                flashState = data.flash;
+                const btn = document.getElementById('flash-btn');
+                if (flashState) {
+                    btn.className = 'flash-btn on';
+                    btn.innerHTML = '💡 ON';
+                }
+            })
+            .catch(err => console.error('Failed to load settings:', err));
+        
+        // Periodic stats update (every 5 seconds)
+        setInterval(() => {
+            fetch('/stats')
+                .then(response => response.json())
+                .then(data => {
+                    console.log('Stats:', data);
+                })
+                .catch(err => {});
+        }, 5000);
+    </script>
+</body>
+</html>
